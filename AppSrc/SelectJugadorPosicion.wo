@@ -1,0 +1,109 @@
+﻿// C:\FutbolWebApp\AppSrc\SelectJugadorPosicion.wo
+// SelectJugadorPosicion
+//
+
+Use cWebView.pkg
+Use cWebPanel.pkg
+Use cWebList.pkg
+Use cWebButton.pkg
+Use cWebColumn.pkg
+
+Object oSelectJugadorPosicion is a cWebView
+    Set piColumnCount to 12
+    Set psCaption to "Posiciones del jugador"
+    Set pbShowCaption to True
+    Set piMaxWidth to 1024
+
+    // Recibido desde ZoomJugador.wo antes de navegar
+    { WebProperty=Client }
+    Property String psJugadorID ""
+
+    Object oWebMainPanel is a cWebPanel
+        Set piColumnCount to 12
+
+        Object oTodasPosicionesList is a cWebList
+            Set piColumnSpan to 5
+            Set piColumnIndex to 0
+            Set psCaption to "Todas las posiciones"
+            Set piHeight to 320
+
+            Object oColAllId is a cWebColumn
+                Set psCaption to "ID"
+                Set piWidth to 60
+            End_Object
+
+            Object oColAllDesc is a cWebColumn
+                Set psCaption to "Posición"
+                Set piWidth to 240
+            End_Object
+
+            Procedure OnLoadData tWebValueTree ByRef aRows Integer iStart Integer iCount
+                // Cargar todas las filas de la tabla de posiciones (idealmente filtrando
+                // las que ya estén en la tabla puente para psJugadorID)
+            End_Procedure
+        End_Object
+
+        Object oBotonesPanel is a cWebPanel
+            Set piColumnCount to 12
+ 
+            Object oAddPosicionBtn is a cWebButton
+                Set psCaption to "Añadir >>"
+                
+                Procedure OnClick
+                    String sJugadorID sPosicionID
+                    WebGet psJugadorID to sJugadorID
+                    // 1. Obtener PosicionID de la fila seleccionada en oTodasPosicionesList
+                    // 2. Verificar que no exista ya (JugadorID, PosicionID) en la tabla puente
+                    // 3. Insertar en la tabla puente
+                    // 4. Refrescar ambas listas:
+                    Send GridRefresh of oTodasPosicionesList
+                    Send GridRefresh of oPosicionesAsignadasList
+                End_Procedure
+            End_Object
+
+            Object oRemovePosicionBtn is a cWebButton
+                Set psCaption to "<< Quitar"
+                Set piColumnSpan to 12
+
+                Procedure OnClick
+                    String sJugadorID sPosicionID
+                    WebGet psJugadorID to sJugadorID
+                    // 1. Obtener PosicionID de la fila seleccionada en oPosicionesAsignadasList
+                    // 2. Borrar el registro (JugadorID, PosicionID) de la tabla puente
+                    // 3. Refrescar ambas listas:
+                    Send GridRefresh of oTodasPosicionesList
+                    Send GridRefresh of oPosicionesAsignadasList
+                End_Procedure
+            End_Object
+        End_Object
+
+        Object oPosicionesAsignadasList is a cWebList
+            Set piColumnSpan to 5
+            Set piColumnIndex to 7
+            Set psCaption to "Posiciones asignadas"
+            Set piHeight to 320
+
+            Object oColAssignedId is a cWebColumn
+                Set psCaption to "ID"
+                Set piWidth to 60
+            End_Object
+
+            Object oColAssignedDesc is a cWebColumn
+                Set psCaption to "Posición"
+                Set piWidth to 240
+            End_Object
+
+            Procedure OnLoadData tWebValueTree ByRef aRows Integer iStart Integer iCount
+                String sJugadorID
+                WebGet psJugadorID to sJugadorID
+                // Cargar solo las posiciones de la tabla puente donde JugadorID = sJugadorID
+            End_Procedure
+        End_Object
+    End_Object
+
+    Procedure OnShow
+        Forward Send OnShow
+        Send GridRefresh of oTodasPosicionesList
+        Send GridRefresh of oPosicionesAsignadasList
+    End_Procedure
+End_Object
