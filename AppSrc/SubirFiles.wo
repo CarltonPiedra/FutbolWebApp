@@ -1,0 +1,177 @@
+﻿// C:\FutbolWebApp\AppSrc\SubirFiles.wo
+// Subida de PDFs a las carpetas "blanco" y "negro" del proyecto
+
+Use cWebView.pkg
+Use cWebPanel.pkg
+Use cWebGroup.pkg
+Use cWebLabel.pkg
+Use cWebFileUploadButton.pkg
+Use cWebDragDropFileHelper.pkg
+Use seq_chnl.pkg
+
+Object oSubirFiles is a cWebView
+    Set psCaption to "Subir archivos"
+    Set peWebViewStyle to wvsDrilldown
+    Set piColumnCount to 12
+    Set piMaxWidth to 1024
+
+    // Ruta completa de una carpeta dentro del proyecto, terminada en "\"
+    Function RutaCarpeta String sCarpeta Returns String
+        Handle hoWorkspace
+        String sHome
+
+        Get phoWorkspace of ghoApplication to hoWorkspace
+        Get psHome of hoWorkspace to sHome
+        Move (Trim(sHome)) to sHome
+        If (Right(sHome, 1) <> "\") Begin
+            Move (sHome + "\") to sHome
+        End
+
+        Function_Return (sHome + sCarpeta + "\")
+    End_Function
+
+    // Primera validación: la extensión
+    Function EsNombrePDF String sFileName Returns Boolean
+        Function_Return (Lowercase(Right(sFileName, 4)) = ".pdf")
+    End_Function
+
+    // Segunda validación: un PDF real empieza por "%PDF"
+    Function EsContenidoPDF String sRuta Returns Boolean
+        Integer iCanal
+        UChar[] ucCabecera
+        Boolean bEsPDF
+
+        Get Seq_New_Channel to iCanal
+        Direct_Input channel iCanal ("binary:" + sRuta)
+        Read_Block channel iCanal ucCabecera 4
+        Close_Input channel iCanal
+        Send Seq_Release_Channel iCanal
+
+        If (SizeOfArray(ucCabecera) = 4) Begin
+            Move (ucCabecera[0] = 37 and ucCabecera[1] = 80 and ucCabecera[2] = 68 and ucCabecera[3] = 70) to bEsPDF
+        End
+
+        Function_Return bEsPDF
+    End_Function
+
+    Procedure MostrarEstado String sTexto
+        WebSet psCaption of (oEstado(oWebMainPanel(Self))) to sTexto
+    End_Procedure
+
+    // Devuelve dónde guardar el archivo; "" cancela la subida
+    Function RutaDestino String sFileName String sCarpeta Returns String
+        String sRuta
+
+        If (not(EsNombrePDF(Self, sFileName))) Begin
+            Send MostrarEstado ("Rechazado, no es un PDF: " + sFileName)
+            Function_Return ""
+        End
+
+        Get RutaCarpeta sCarpeta to sRuta
+        Function_Return (sRuta + sFileName)
+    End_Function
+
+    // Se ejecuta con el archivo ya guardado en el servidor
+    Procedure ComprobarArchivo String sFileName String sLocalPath
+        If (EsContenidoPDF(Self, sLocalPath)) Begin
+            Send MostrarEstado ("Subido correctamente: " + sFileName)
+        End
+        Else Begin
+            EraseFile sLocalPath
+            Send MostrarEstado ("Rechazado, el contenido no es un PDF: " + sFileName)
+        End
+    End_Procedure
+
+    // Las carpetas de subida hay que autorizarlas al crear la vista
+    Send RegisterUploadFolder of ghoWebResourceManager (RutaCarpeta(Self, "blanco"))
+    Send RegisterUploadFolder of ghoWebResourceManager (RutaCarpeta(Self, "negro"))
+
+    Object oWebMainPanel is a cWebPanel
+        Set piColumnCount to 12
+
+        Object oSubirBlancoBtn is a cWebFileUploadButton
+            Set piColumnSpan to 0
+            Set psCaption to "Subir PDF a 'blanco'"
+            Set psAccept to ".pdf,application/pdf"
+            Set pbServerOnUploadFinished to True
+
+            Function OnFileUpload String sFileName BigInt iBytes String sMime Returns String
+                String sRuta
+                Get RutaDestino of oSubirFiles sFileName "blanco" to sRuta
+                Function_Return sRuta
+            End_Function
+
+            Procedure OnFileFinished String sFileName String sLocalPath
+                Forward Send OnFileFinished sFileName sLocalPath
+                Send ComprobarArchivo of oSubirFiles sFileName sLocalPath
+            End_Procedure
+        End_Object
+
+        Object oGrupoBlanco is a cWebGroup
+            Set piColumnSpan to 6
+            Set piColumnIndex to 0
+            WebSetResponsive piColumnSpan rmMobile to 0
+            WebSetResponsive piColumnIndex rmMobile to 0
+            Set psCaption to "Carpeta blanco"
+            Set pbShowCaption to True
+            Set pbShowBorder to True
+            Set piMinHeight to 180
+
+            Object oTexto is a cWebLabel
+                Set piColumnSpan to 0
+                Set psCaption to "Arrastra aquí tus archivos PDF"
+                Set peAlign to alignCenter
+            End_Object
+        End_Object
+
+        Object oGrupoNegro is a cWebGroup
+            Set piColumnSpan to 6
+            Set piColumnIndex to 6
+            WebSetResponsive piColumnSpan rmMobile to 0
+            WebSetResponsive piColumnIndex rmMobile to 0
+            Set psCaption to "Carpeta negro"
+            Set pbShowCaption to True
+            Set pbShowBorder to True
+            Set piMinHeight to 180
+
+            Object oTexto is a cWebLabel
+                Set piColumnSpan to 0
+                Set psCaption to "Arrastra aquí tus archivos PDF"
+                Set peAlign to alignCenter
+            End_Object
+        End_Object
+
+        Object oEstado is a cWebLabel
+            Set piColumnSpan to 0
+            Set psCaption to ""
+        End_Object
+    End_Object
+
+    // Permite arrastrar archivos sobre los dos grupos
+    Object oArrastrarPDF is a cWebDragDropFileHelper
+        Set pbServerOnUploadFinished to True
+
+        Send RegisterDropTarget (oGrupoBlanco(oWebMainPanel(oSubirFiles))) C_WebDropOnControl
+        Send RegisterDropTarget (oGrupoNegro(oWebMainPanel(oSubirFiles))) C_WebDropOnControl
+
+        Function OnFileDrop String sFileName BigInt iBytes String sMime Handle hoDropTarget WebDropPosition eDropPosition Returns String
+            String sCarpeta sRuta
+
+            If (hoDropTarget = (oGrupoNegro(oWebMainPanel(oSubirFiles)))) Begin
+                Move "negro" to sCarpeta
+            End
+            Else Begin
+                Move "blanco" to sCarpeta
+            End
+
+            Get RutaDestino of oSubirFiles sFileName sCarpeta to sRuta
+            Function_Return sRuta
+        End_Function
+
+        Procedure OnFileFinished String sFileName String sLocalPath
+            Forward Send OnFileFinished sFileName sLocalPath
+            Send ComprobarArchivo of oSubirFiles sFileName sLocalPath
+        End_Procedure
+    End_Object
+
+End_Object
