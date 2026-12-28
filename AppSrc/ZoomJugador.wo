@@ -9,6 +9,9 @@ Use cWebMenuItem.pkg
 Use cWebForm.pkg
 Use cWebButton.pkg
 Use cWebCombo.pkg
+Use cWebList.pkg
+Use cWebColumn.pkg
+
 
 Use cligaDataDictionary.dd
 Use cequipoDataDictionary.dd
@@ -22,6 +25,7 @@ Object oZoomJugador is a cWebView
     Set pbShowCaption to False
     Set Verify_Save_Msg to 0
     Set piMaxWidth to 1024
+    Set pbServerOnShow to True
 
     Object oliga_DD is a cligaDataDictionary
     End_Object 
@@ -37,11 +41,16 @@ Object oZoomJugador is a cWebView
     Set Main_DD To ojugador_DD
     Set Server  To ojugador_DD
 
+    // La lista se refresca siempre: si no hay jugador, queda vacía
+    Procedure RefrescarPosicionesJugador
+        Send GridRefresh of (oPosicionesJugadorList(oWebMainPanel(Self)))
+    End_Procedure
+
 
     Object oWebMainPanel is a cWebPanel
         Set piColumnCount to 12
         WebSetResponsive piColumnCount rmMobile to 4
-
+        
         Object ojugadorNombre is a cWebForm
             Entry_Item jugador.Nombre
             Set piColumnSpan to 11
@@ -92,17 +101,18 @@ Object oZoomJugador is a cWebView
             Set psLabel to "EquipoID"
             Set pbPromptButton to True
 
-// ToDo: Fill in the from-child parent Select view object name for navigate forward
-//            WebRegisterPath ntNavigateForward oSelectView
+            WebRegisterPath ntNavigateForward oSelectEquipo
 
             Procedure OnPrompt
-                Send NavigatePath
+                Send NavigateForward of oSelectEquipo Self
             End_Procedure
         End_Object
         
         Object oPosiciones_btn is a cWebButton
             Set piColumnSpan to 4
             Set psCaption to "Ver Posiciones"
+            
+            WebRegisterPath ntNavigateForward oSelectPosicion
 
             Procedure OnClick
                 tWebNavigateData tData
@@ -110,6 +120,93 @@ Object oZoomJugador is a cWebView
             End_Procedure
         End_Object
         
+        Object oEditarPosicionesBtn is a cWebButton
+            Set psCaption to "Editar Posiciones"
+            Set piColumnSpan to 4
+            Set piColumnIndex to 0
+
+            WebRegisterPath ntNavigateForward oSelectJugadorPosicion
+
+            Procedure OnClick
+                Integer iJugadorID
+                Handle hoDD
+        
+                Get Server to hoDD
+                If (HasRecord(hoDD)) Begin
+                    Get Field_Current_Value of hoDD Field jugador.ID to iJugadorID
+                    Send SetJugadorID of oSelectJugadorPosicion iJugadorID
+                    Send NavigateForward of oSelectJugadorPosicion Self
+                End
+            End_Procedure
+
+            // Al volver con el botón "Volver"
+            Procedure OnNavigateBack Handle hoCallback tWebNavigateData NavigateData
+                Send RefrescarPosicionesJugador of oZoomJugador
+            End_Procedure
+        End_Object
+        
+        Object oPosicionesJugadorList is a cWebList
+            Set pbDataAware to False
+            Set peDbGridType to gtManual
+            Set piColumnSpan to 0
+            Set piColumnIndex to 0
+            Set piHeight to 180
+            Set psCaption to "Posiciones asignadas"
+            Set pbShowHeader to True
+
+            Object oColPosicionID is a cWebColumn
+                Set psCaption to "ID"
+                Set piWidth to 80
+            End_Object
+
+            Object oColPosicionNombre is a cWebColumn
+                Set psCaption to "Posición"
+                Set piWidth to 260
+            End_Object
+
+            Procedure OnManualLoadData tWebRow[] ByRef aTheRows String ByRef sCurrentRowID tWebGroupConfig[] ByRef aTheGroups tWebGroupHeader[] ByRef aTheGroupHeaders
+                Integer iJugadorID iRow
+                Boolean bFound
+                String sNombre
+                Handle hoDD
+                tWebRow Row
+
+                Get Server of oZoomJugador to hoDD
+                If (not(HasRecord(hoDD))) Procedure_Return
+
+                Get Field_Current_Value of hoDD Field jugador.ID to iJugadorID
+
+                Clear jugadorposicion
+                Move iJugadorID to jugadorposicion.JugadorID
+                Find GE jugadorposicion by Index.2
+                Move (Found and jugadorposicion.JugadorID = iJugadorID) to bFound
+
+                Move 0 to iRow
+                While (bFound)
+                    Clear posicion
+                    Move jugadorposicion.PosicionID to posicion.ID
+                    Find EQ posicion by Index.1
+                    If (Found) Begin
+                        Move (Trim(posicion.Nombre)) to sNombre
+                    End
+                    Else Begin
+                        Move ("Posición #" + String(jugadorposicion.PosicionID)) to sNombre
+                    End
+
+                    Move (String(jugadorposicion.PosicionID)) to Row.sRowId
+                    Move (ResizeArray(Row.aCells, 2)) to Row.aCells
+                    Move (String(jugadorposicion.PosicionID)) to Row.aCells[0].sValue
+                    Move sNombre to Row.aCells[1].sValue
+                    Move Row to aTheRows[iRow]
+                    Increment iRow
+
+                    Find GT jugadorposicion by Index.2
+                    Move (Found and jugadorposicion.JugadorID = iJugadorID) to bFound
+                Loop
+            End_Procedure
+
+        End_Object
+
     End_Object 
 
     Object oActionGroup is a cWebMenuGroup
@@ -133,7 +230,7 @@ Object oZoomJugador is a cWebView
             End_Procedure
 
         End_Object 
-
+        
         Object oDeleteBtn is a cWebMenuItem
             Set psCSSClass to "WebDeleteMenuItem"
             Set psCaption to "Delete"
@@ -192,25 +289,14 @@ Object oZoomJugador is a cWebView
     End_Procedure
 
     Procedure OnNavigateForward tWebNavigateData NavigateData Integer hoInvokingView Integer hoInvokingObject
-        Case Begin
-            Case (NavigateData.eNavigateType = nfFromMain)
-                // If from main, this is a propbably a main file Select to Zoom.
-                Case Break
-
-            Case (NavigateData.eNavigateType = nfFromParent)
-                // If from parent, this is a constrained drill down.
-                Case Break
-
-            Case (NavigateData.eNavigateType = nfFromChild)
-                // If from child, this is a probably a parent Zoom from a Zoom.
-                Case Break
-
-            Case Else // must be nfUndefined
-
-        Case End
-
         Send SetActionButtons
+        Send RefrescarPosicionesJugador
+    End_Procedure
 
+    // Al volver con la flecha de la cabecera o las migas de pan
+    Procedure OnShow
+        Forward Send OnShow
+        Send RefrescarPosicionesJugador
     End_Procedure
 
 End_Object 
